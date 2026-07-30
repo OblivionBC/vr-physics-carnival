@@ -15,4 +15,9 @@ Saved/
 *.xcodeproj
 *.xcworkspace
 
+# Local editor/tooling config — not part of the project
+.claude/
+.mcp.json
+CLAUDE.md
+
 # Keep: Config/, Content/, Source/, *.uproject, Docs/, *.md

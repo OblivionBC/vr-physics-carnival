@@ -1,52 +1,58 @@
 # VR Physics Carnival
 
-A physics-based VR carnival built on Unreal Engine 5.8's VR Template. Grab and
-throw props at carnival stalls with motion controllers — ring toss, bottle
-knockdown, hoop toss — each sharing one grab/throw/score spine.
+A room-scale VR carnival built in Unreal Engine 5.8. Grab and throw physics props at four
+carnival stalls — ring toss, balloon dart, duck shoot, and whack-a-mole — each with its own
+scoring, a timed round, and a grabbable bell to reset it.
 
-See [`Docs/GDD.md`](Docs/GDD.md) for the full design and [`CLAUDE.md`](CLAUDE.md)
-for the build brief.
+<!-- Replace with a 15–20s capture of grabbing/throwing and a score ticking up. -->
+![Gameplay demo](docs/demo.gif)
+
+## Highlights
+
+- **Four playable stalls** sharing one gameplay core, so a new stall is a small subclass rather than a rewrite.
+- **Physics grab-and-throw** on OpenXR motion controllers (built and tested on Meta Quest via Link).
+- **Timed rounds** with a world-space score panel showing time, current score, and session best.
+- **Persistent high scores** per stall via `USaveGame`.
+- **Tag-based scoring** — rings, darts, and projectiles all score through one code path.
+
+## Tech
+
+Unreal Engine 5.8 · C++ · OpenXR (Meta Quest) · Blueprint · Git
 
 ## Architecture
 
-A component-based core decouples per-stall logic from the shared mechanics:
+The design keeps per-stall rules out of the shared mechanics:
 
-- `UGraspInteractionComponent` — grab/release + velocity-transfer throw + haptics
-- `AGrabbableProp` — physics-enabled throwable (ring, ball), tagged for filtering
-- `UCarnivalScoreComponent` — per-stall score, broadcasts changes to UI
-- `AScoreZone` — trigger volume; scores on valid prop (with optional settle check)
-- `AProjectileRack` — spawns/refills throwables
-- `ACarnivalGameBase` — abstract stall; wires zones to score, handles reset/state
-- `ARingTossGame` / `ABottleKnockdownGame` / `AHoopTossGame` — concrete stalls
-- `ACarnivalGameManager` — running ticket total across all stalls
+- `ACarnivalGameBase` — abstract stall. Owns the score component, wires its score zones, runs the
+  timed round, and drives the panel. Exposes `OnScored` as a `BlueprintNativeEvent`, so a stall's
+  rule can be overridden in C++ *or* Blueprint.
+- `UCarnivalScoreComponent` — score, high score, and save/load; broadcasts changes to the UI.
+- `AScoreZone` — trigger volume that scores a valid prop by **actor tag**; optional "settle" mode
+  waits for a prop to come to rest (ring-on-peg).
+- `APopTarget` (`: AScoreZone`) — a target with visuals that reacts on hit: vanish, flash-and-keep-going,
+  or rise-from-a-hole (whack-a-mole).
+- `AGrabbableProp` — a physics prop that registers its tag for scoring.
 
-New stall = subclass `ACarnivalGameBase` and override `OnScored` — only the rule,
-no plumbing.
+Concrete stalls: `ARingTossGame`, `ATargetGalleryGame` (balloon dart / duck shoot), `AWhackAMoleGame`,
+plus `ABottleKnockdownGame` and `AHoopTossGame`.
+
+Part of the level was assembled through a Model Context Protocol (MCP) editor-automation pipeline —
+spawning and wiring actors programmatically rather than by hand.
 
 ## Building
 
-C++ source is complete; the scene is not. This is the split the GDD mandates:
-Claude Code wrote the behavior, **you assemble and test in the editor.**
+1. Open `PhysicsCarnival.uproject` (it will prompt to build the `PhysicsCarnival` module).
+2. Load `Content/XRFramework/Levels/L_XRTemplate`.
+3. Play in **VR Preview** with an OpenXR headset connected, or standard Play-in-Editor to look around.
 
-1. Open `PhysicsCarnival.uproject` (right-click → Generate Visual Studio project
-   files first if needed), or build the `PhysicsCarnivalEditor` target from your IDE.
-2. In the editor, do the wiring listed below, then PIE / headset test.
+## Controls
 
-### Editor wiring (per the GDD, Section 5)
+- **Grip** — grab a prop or a reset bell.
+- **Release** — throw; the prop keeps the controller's velocity.
+- **Grab a bell** — resets that stall's score and restarts its round.
 
-- **Grab input:** In your VR pawn, on grab/trigger, find the overlapped
-  `AGrabbableProp`'s `Grasp` component and call `TryGrab(Controller)`; on
-  release call `Release(ControllerVelocity, AngularVelocity)` using the motion
-  controller's linear + angular velocity.
-- **Props:** Make a `BP_Ring` (etc.) child of `AGrabbableProp`, assign a static
-  mesh, set `PropTag` (e.g. `Ring`), tune mass/damping.
-- **Score zones:** Place `AScoreZone` actors (pegs). Set `PointsValue`,
-  `RequiredPropTag = Ring`, `bRequireSettle = true` for ring toss.
-- **Rack:** Place `AProjectileRack`, set `PropClass` and `SpawnTransforms`.
-- **Stall:** Place `ARingTossGame`, assign its `ScoreZones` array + `Rack`.
-- **UI:** World-space Widget bound to `UCarnivalScoreComponent::OnScoreChanged`.
+## Layout
 
-## Milestones
-
-MVP = M0–M3 (module builds → grab & throw → one stall scores → reset works).
-Bottle knockdown, hoop toss, and the game manager are stretch. See the GDD.
+- `Source/PhysicsCarnival/` — all gameplay C++.
+- `Content/Carnival/` — prop and target Blueprints built on the C++ classes.
+- `Docs/GDD.md` — the original design brief.
