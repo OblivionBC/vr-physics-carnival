@@ -17,15 +17,8 @@ void AWhackAMoleGame::BeginPlay()
 			ScoreZones.AddUnique(Mole);
 		}
 	}
-	Super::BeginPlay(); // binds ScoreZones, then auto-calls StartGame()
-
-	for (APopTarget* Mole : Moles)
-	{
-		if (Mole)
-		{
-			Mole->Hide(); // all down to start
-		}
-	}
+	Super::BeginPlay();
+	// Moles self-start sunk (bRiseFromHole); hiding them here could beat their own BeginPlay.
 }
 
 void AWhackAMoleGame::StartGame()

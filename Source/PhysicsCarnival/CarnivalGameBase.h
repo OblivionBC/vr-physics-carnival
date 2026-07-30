@@ -9,8 +9,6 @@ class AScoreZone;
 class AProjectileRack;
 class USoundBase;
 class UTextRenderComponent;
-class UBoxComponent;
-class UPrimitiveComponent;
 
 UENUM(BlueprintType)
 enum class ECarnivalGameState : uint8
@@ -21,9 +19,9 @@ enum class ECarnivalGameState : uint8
 };
 
 /**
- * Abstract stall. Owns the score, wires its ScoreZones to it, and handles reset.
- * Subclasses (ring toss, etc.) override OnScored to add their own rules — the shared
- * grab/throw/score spine lives here so a new stall is only its rule, not plumbing.
+ * Abstract stall. Owns the score, wires its ScoreZones to it, runs a timed round,
+ * and shows time/score/best on a world panel. Reset is driven externally by an
+ * ACarnivalResetButton. Subclasses override OnScored to add their own rule.
  */
 UCLASS(Abstract)
 class PHYSICSCARNIVAL_API ACarnivalGameBase : public AActor
@@ -33,12 +31,15 @@ class PHYSICSCARNIVAL_API ACarnivalGameBase : public AActor
 public:
 	ACarnivalGameBase();
 
+	/** (Re)start a round: reset the clock, go Active. */
 	UFUNCTION(BlueprintCallable, Category = "Carnival|Game")
 	virtual void StartGame();
 
+	/** Zero the score, restore targets, and start a fresh round. */
 	UFUNCTION(BlueprintCallable, Category = "Carnival|Game")
 	virtual void ResetGame();
 
+	/** End the round; scoring stops and the panel shows the final score. */
 	UFUNCTION(BlueprintCallable, Category = "Carnival|Game")
 	virtual void EndGame();
 
@@ -56,17 +57,25 @@ public:
 	UPROPERTY(EditInstanceOnly, BlueprintReadWrite, Category = "Carnival|Game")
 	AProjectileRack* Rack;
 
+	/** Round length in seconds, shown counting down on the panel; 0 = endless (no timer). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Carnival|Game")
+	float RoundTime = 30.f;
+
 	/** Played at the scoring location on every successful score (all stalls). */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Carnival|Feedback")
 	USoundBase* ScoreSound;
 
-	/** World-space "Score / Best" panel above the stall. */
+	/** Bell when a round (re)starts. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Carnival|Feedback")
+	USoundBase* RoundStartSound;
+
+	/** Bell when the timer runs out. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Carnival|Feedback")
+	USoundBase* RoundEndSound;
+
+	/** World-space "Time / Score / Best" panel above the stall. */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Carnival|UI")
 	UTextRenderComponent* ScoreDisplay;
-
-	/** Poke this (with a hand) to restart the stall. Co-located with the panel. */
-	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Carnival|UI")
-	UBoxComponent* ResetTrigger;
 
 protected:
 	virtual void BeginPlay() override;
@@ -81,18 +90,16 @@ protected:
 	ECarnivalGameState State = ECarnivalGameState::Idle;
 
 private:
-	// Dynamic-delegate target must be a UFUNCTION; it forwards to virtual OnScored.
+	// Dynamic-delegate targets must be UFUNCTIONs.
 	UFUNCTION()
 	void HandleZoneScored(AScoreZone* Zone, int32 Points, AActor* ScoringActor);
 
-	// Refreshes the world-space panel; bound to ScoreComponent->OnScoreChanged.
 	UFUNCTION()
-	void UpdateScoreDisplay(int32 NewScore);
+	void HandleScoreChanged(int32 NewScore);
 
-	// Hand pokes the panel -> ResetGame (debounced, players only).
-	UFUNCTION()
-	void OnResetOverlap(UPrimitiveComponent* OverlappedComp, AActor* Other, UPrimitiveComponent* OtherComp,
-		int32 BodyIndex, bool bFromSweep, const FHitResult& Sweep);
+	void RefreshDisplay();
+	void TickRound();
 
-	float LastResetTime = -100.f;
+	float RoundEndTime = 0.f;
+	FTimerHandle RoundTimer;
 };

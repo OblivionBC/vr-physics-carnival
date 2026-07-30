@@ -1,13 +1,12 @@
 #include "CarnivalGameBase.h"
 #include "Components/SceneComponent.h"
 #include "Components/TextRenderComponent.h"
-#include "Components/BoxComponent.h"
-#include "GameFramework/Pawn.h"
 #include "CarnivalScoreComponent.h"
 #include "ScoreZone.h"
 #include "PopTarget.h"
 #include "ProjectileRack.h"
 #include "Kismet/GameplayStatics.h"
+#include "TimerManager.h"
 
 ACarnivalGameBase::ACarnivalGameBase()
 {
@@ -15,20 +14,13 @@ ACarnivalGameBase::ACarnivalGameBase()
 	SetRootComponent(CreateDefaultSubobject<USceneComponent>(TEXT("Root")));
 	ScoreComponent = CreateDefaultSubobject<UCarnivalScoreComponent>(TEXT("Score"));
 
-	// World-space score panel (VR-friendly; no UMG needed).
 	ScoreDisplay = CreateDefaultSubobject<UTextRenderComponent>(TEXT("ScoreDisplay"));
 	ScoreDisplay->SetupAttachment(RootComponent);
 	ScoreDisplay->SetRelativeLocation(FVector(0.f, 0.f, 150.f));
 	ScoreDisplay->SetHorizontalAlignment(EHTA_Center);
 	ScoreDisplay->SetVerticalAlignment(EVRTA_TextCenter);
 	ScoreDisplay->SetWorldSize(20.f);
-	ScoreDisplay->SetText(FText::FromString(TEXT("Score: 0\nBest: 0\n(poke to reset)")));
-
-	// Poke-to-reset volume, co-located with the panel.
-	ResetTrigger = CreateDefaultSubobject<UBoxComponent>(TEXT("ResetTrigger"));
-	ResetTrigger->SetupAttachment(ScoreDisplay);
-	ResetTrigger->SetBoxExtent(FVector(10.f, 80.f, 40.f));
-	ResetTrigger->SetCollisionProfileName(TEXT("OverlapAllDynamic"));
+	ScoreDisplay->SetText(FText::FromString(TEXT("Score: 0")));
 }
 
 void ACarnivalGameBase::BeginPlay()
@@ -43,34 +35,9 @@ void ACarnivalGameBase::BeginPlay()
 	}
 	if (ScoreComponent)
 	{
-		ScoreComponent->OnScoreChanged.AddDynamic(this, &ACarnivalGameBase::UpdateScoreDisplay);
+		ScoreComponent->OnScoreChanged.AddDynamic(this, &ACarnivalGameBase::HandleScoreChanged);
 	}
-	if (ResetTrigger)
-	{
-		ResetTrigger->OnComponentBeginOverlap.AddDynamic(this, &ACarnivalGameBase::OnResetOverlap);
-	}
-	UpdateScoreDisplay(ScoreComponent ? ScoreComponent->GetScore() : 0);
-	StartGame(); // ponytail: auto-start so MVP scores without extra wiring; call StartGame/EndGame yourself if you add a session flow
-}
-
-void ACarnivalGameBase::UpdateScoreDisplay(int32 NewScore)
-{
-	if (ScoreDisplay && ScoreComponent)
-	{
-		ScoreDisplay->SetText(FText::FromString(FString::Printf(
-			TEXT("Score: %d\nBest: %d\n(poke to reset)"), NewScore, ScoreComponent->GetHighScore())));
-	}
-}
-
-void ACarnivalGameBase::OnResetOverlap(UPrimitiveComponent*, AActor* Other, UPrimitiveComponent*, int32, bool, const FHitResult&)
-{
-	// Player's hand only (not thrown props), and debounce so one poke = one reset.
-	const float Now = GetWorld() ? GetWorld()->GetTimeSeconds() : 0.f;
-	if (Cast<APawn>(Other) && Now - LastResetTime > 1.0f)
-	{
-		LastResetTime = Now;
-		ResetGame();
-	}
+	StartGame();
 }
 
 void ACarnivalGameBase::HandleZoneScored(AScoreZone* Zone, int32 Points, AActor* ScoringActor)
@@ -83,7 +50,7 @@ void ACarnivalGameBase::HandleZoneScored(AScoreZone* Zone, int32 Points, AActor*
 
 void ACarnivalGameBase::OnScored_Implementation(AScoreZone* Zone, int32 Points, AActor* ScoringActor)
 {
-	// Default rule: award the zone's points as-is. Subclasses override to adjust or veto.
+	// Subclasses override to adjust or veto before awarding.
 	if (ScoreComponent)
 	{
 		ScoreComponent->AddScore(Points);
@@ -96,9 +63,64 @@ void ACarnivalGameBase::OnScored_Implementation(AScoreZone* Zone, int32 Points, 
 	}
 }
 
+void ACarnivalGameBase::HandleScoreChanged(int32 /*NewScore*/)
+{
+	RefreshDisplay();
+}
+
+void ACarnivalGameBase::RefreshDisplay()
+{
+	if (!ScoreDisplay || !ScoreComponent)
+	{
+		return;
+	}
+	const int32 Score = ScoreComponent->GetScore();
+	const int32 Best = ScoreComponent->GetHighScore();
+
+	FString Text;
+	if (State == ECarnivalGameState::Complete)
+	{
+		Text = FString::Printf(TEXT("TIME!\nScore: %d\nBest: %d"), Score, Best);
+	}
+	else if (RoundTime > 0.f)
+	{
+		const float Now = GetWorld() ? GetWorld()->GetTimeSeconds() : 0.f;
+		const int32 Remaining = FMath::Max(0, FMath::CeilToInt(RoundEndTime - Now));
+		Text = FString::Printf(TEXT("Time: %d\nScore: %d\nBest: %d"), Remaining, Score, Best);
+	}
+	else
+	{
+		Text = FString::Printf(TEXT("Score: %d\nBest: %d"), Score, Best);
+	}
+	ScoreDisplay->SetText(FText::FromString(Text));
+}
+
+void ACarnivalGameBase::TickRound()
+{
+	if (State != ECarnivalGameState::Active)
+	{
+		return;
+	}
+	const float Now = GetWorld() ? GetWorld()->GetTimeSeconds() : 0.f;
+	if (Now >= RoundEndTime)
+	{
+		EndGame();
+	}
+	else
+	{
+		RefreshDisplay();
+	}
+}
+
 void ACarnivalGameBase::StartGame()
 {
 	State = ECarnivalGameState::Active;
+	if (RoundTime > 0.f && GetWorld())
+	{
+		RoundEndTime = GetWorld()->GetTimeSeconds() + RoundTime;
+		GetWorldTimerManager().SetTimer(RoundTimer, this, &ACarnivalGameBase::TickRound, 0.25f, true);
+	}
+	RefreshDisplay();
 }
 
 void ACarnivalGameBase::ResetGame()
@@ -111,7 +133,6 @@ void ACarnivalGameBase::ResetGame()
 	{
 		Rack->Refill();
 	}
-	// Restore popped targets (balloons/ducks/moles) and let props score again.
 	for (AScoreZone* Zone : ScoreZones)
 	{
 		if (!Zone)
@@ -124,10 +145,20 @@ void ACarnivalGameBase::ResetGame()
 			Target->Show();
 		}
 	}
-	State = ECarnivalGameState::Active;
+	StartGame();
+	if (RoundStartSound)
+	{
+		UGameplayStatics::PlaySoundAtLocation(this, RoundStartSound, GetActorLocation());
+	}
 }
 
 void ACarnivalGameBase::EndGame()
 {
 	State = ECarnivalGameState::Complete;
+	GetWorldTimerManager().ClearTimer(RoundTimer);
+	RefreshDisplay();
+	if (RoundEndSound)
+	{
+		UGameplayStatics::PlaySoundAtLocation(this, RoundEndSound, GetActorLocation());
+	}
 }

@@ -39,8 +39,7 @@ void AScoreZone::OnBeginOverlap(UPrimitiveComponent*, AActor* Other, UPrimitiveC
 		return;
 	}
 
-	// Immediate mode: contact scores (a thrown dart, a swung mallet, a bullet). A held
-	// mallet reports ~0 velocity, so no speed gate here — the settle path handles rest-scoring.
+	// Contact scores. A held mallet reads ~0 velocity, so there's no speed gate here.
 	Score(Other);
 }
 
@@ -48,7 +47,8 @@ void AScoreZone::OnEndOverlap(UPrimitiveComponent*, AActor* Other, UPrimitiveCom
 {
 	Pending.Remove(Other);
 	Scored.Remove(Other); // left the zone — it may score again next time
-	if (Pending.Num() == 0)
+	// Only settle mode owns this tick; leave subclass ticks (ducks/moles) running.
+	if (bRequireSettle && Pending.Num() == 0)
 	{
 		SetActorTickEnabled(false);
 	}
