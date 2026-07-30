@@ -1,5 +1,4 @@
 #include "ScoreZone.h"
-#include "GrabbableProp.h"
 #include "Components/BoxComponent.h"
 
 AScoreZone::AScoreZone()
@@ -18,12 +17,12 @@ AScoreZone::AScoreZone()
 
 bool AScoreZone::IsValidProp(const AActor* Other) const
 {
-	const AGrabbableProp* Prop = Cast<AGrabbableProp>(Other);
-	if (!Prop)
+	if (!Other)
 	{
 		return false;
 	}
-	return RequiredPropTag.IsNone() || Prop->PropTag == RequiredPropTag;
+	// Tag-based so anything (rings, darts, bullets) scores without a shared base class.
+	return RequiredPropTag.IsNone() || Other->ActorHasTag(RequiredPropTag);
 }
 
 void AScoreZone::OnBeginOverlap(UPrimitiveComponent*, AActor* Other, UPrimitiveComponent*, int32, bool, const FHitResult&)
@@ -40,11 +39,9 @@ void AScoreZone::OnBeginOverlap(UPrimitiveComponent*, AActor* Other, UPrimitiveC
 		return;
 	}
 
-	// Immediate mode: must actually be moving (a thrown prop, not one placed by hand).
-	if (Other->GetVelocity().Size() > SettleSpeedThreshold)
-	{
-		Score(Other);
-	}
+	// Immediate mode: contact scores (a thrown dart, a swung mallet, a bullet). A held
+	// mallet reports ~0 velocity, so no speed gate here — the settle path handles rest-scoring.
+	Score(Other);
 }
 
 void AScoreZone::OnEndOverlap(UPrimitiveComponent*, AActor* Other, UPrimitiveComponent*, int32)
@@ -86,4 +83,10 @@ void AScoreZone::Score(AActor* Other)
 {
 	Scored.Add(Other);
 	OnScored.Broadcast(this, PointsValue, Other);
+}
+
+void AScoreZone::ClearTracking()
+{
+	Pending.Empty();
+	Scored.Empty();
 }

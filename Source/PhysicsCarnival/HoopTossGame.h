@@ -15,7 +15,7 @@ class PHYSICSCARNIVAL_API AHoopTossGame : public ACarnivalGameBase
 	GENERATED_BODY()
 
 protected:
-	virtual void OnScored(AScoreZone* Zone, int32 Points, AActor* ScoringActor) override;
+	virtual void OnScored_Implementation(AScoreZone* Zone, int32 Points, AActor* ScoringActor) override;
 
 	/** How fast downward (cm/s) the ball must be moving to count as a clean pass. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Carnival|Hoop")

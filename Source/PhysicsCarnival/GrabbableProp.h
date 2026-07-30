@@ -5,7 +5,6 @@
 #include "GrabbableProp.generated.h"
 
 class UStaticMeshComponent;
-class UGraspInteractionComponent;
 
 /**
  * A physics-enabled throwable (ring, ball, beanbag). Score zones filter by PropTag.
@@ -28,9 +27,6 @@ public:
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Carnival|Prop")
 	UStaticMeshComponent* Mesh;
-
-	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Carnival|Prop")
-	UGraspInteractionComponent* Grasp;
 
 protected:
 	virtual void BeginPlay() override;

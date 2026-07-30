@@ -24,10 +24,27 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Carnival|Score")
 	int32 GetScore() const { return Score; }
 
+	/** Best score this session; survives ResetScore. */
+	UFUNCTION(BlueprintPure, Category = "Carnival|Score")
+	int32 GetHighScore() const { return HighScore; }
+
 	UPROPERTY(BlueprintAssignable, Category = "Carnival|Score")
 	FOnScoreChanged OnScoreChanged;
 
+	/** Unique id for persisting this stall's best score across sessions (via USaveGame).
+	 *  Leave None to keep the high score in-memory only. */
+	UPROPERTY(EditAnywhere, Category = "Carnival|Score")
+	FName SaveId;
+
+protected:
+	virtual void BeginPlay() override;
+
 private:
+	void PersistHighScore();
+
 	UPROPERTY(VisibleAnywhere, Category = "Carnival|Score")
 	int32 Score = 0;
+
+	UPROPERTY(VisibleAnywhere, Category = "Carnival|Score")
+	int32 HighScore = 0;
 };

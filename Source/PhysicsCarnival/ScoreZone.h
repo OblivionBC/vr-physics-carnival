@@ -31,7 +31,9 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Carnival|Score")
 	int32 PointsValue = 100;
 
-	/** NAME_None accepts any prop; otherwise the prop's PropTag must match. */
+	/** NAME_None accepts anything; otherwise the scoring actor must carry this as an
+	 *  actor Tag. AGrabbableProp registers its PropTag automatically; tag the VR
+	 *  template's projectile "Bullet" (or a dart "Dart") to make it score here. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Carnival|Score")
 	FName RequiredPropTag;
 
@@ -46,6 +48,9 @@ public:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Carnival|Score")
 	UBoxComponent* Trigger;
 
+	/** Clears pending/scored tracking so props can score again (used on game reset). */
+	void ClearTracking();
+
 protected:
 	virtual void Tick(float DeltaSeconds) override;
 
@@ -57,9 +62,11 @@ protected:
 	void OnEndOverlap(UPrimitiveComponent* OverlappedComp, AActor* Other, UPrimitiveComponent* OtherComp,
 		int32 BodyIndex);
 
+	// Records Other and broadcasts OnScored. Override to add a reaction (see APopTarget).
+	virtual void Score(AActor* Other);
+
 private:
 	bool IsValidProp(const AActor* Other) const;
-	void Score(AActor* Other);
 
 	// Props sitting in the zone that we're waiting to settle (only used if bRequireSettle).
 	UPROPERTY(Transient)

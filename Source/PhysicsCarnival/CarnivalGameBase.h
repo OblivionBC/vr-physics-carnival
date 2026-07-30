@@ -7,6 +7,10 @@
 class UCarnivalScoreComponent;
 class AScoreZone;
 class AProjectileRack;
+class USoundBase;
+class UTextRenderComponent;
+class UBoxComponent;
+class UPrimitiveComponent;
 
 UENUM(BlueprintType)
 enum class ECarnivalGameState : uint8
@@ -52,11 +56,26 @@ public:
 	UPROPERTY(EditInstanceOnly, BlueprintReadWrite, Category = "Carnival|Game")
 	AProjectileRack* Rack;
 
+	/** Played at the scoring location on every successful score (all stalls). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Carnival|Feedback")
+	USoundBase* ScoreSound;
+
+	/** World-space "Score / Best" panel above the stall. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Carnival|UI")
+	UTextRenderComponent* ScoreDisplay;
+
+	/** Poke this (with a hand) to restart the stall. Co-located with the panel. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Carnival|UI")
+	UBoxComponent* ResetTrigger;
+
 protected:
 	virtual void BeginPlay() override;
 
-	/** Per-stall scoring rule. Base adds Points to the score; override to adjust/veto. */
-	virtual void OnScored(AScoreZone* Zone, int32 Points, AActor* ScoringActor);
+	/** Per-stall scoring rule — overridable in C++ or Blueprint. Base adds Points to the
+	 *  score; override to adjust or veto, then call the parent to award. */
+	UFUNCTION(BlueprintNativeEvent, Category = "Carnival|Game")
+	void OnScored(AScoreZone* Zone, int32 Points, AActor* ScoringActor);
+	virtual void OnScored_Implementation(AScoreZone* Zone, int32 Points, AActor* ScoringActor);
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Carnival|Game")
 	ECarnivalGameState State = ECarnivalGameState::Idle;
@@ -65,4 +84,15 @@ private:
 	// Dynamic-delegate target must be a UFUNCTION; it forwards to virtual OnScored.
 	UFUNCTION()
 	void HandleZoneScored(AScoreZone* Zone, int32 Points, AActor* ScoringActor);
+
+	// Refreshes the world-space panel; bound to ScoreComponent->OnScoreChanged.
+	UFUNCTION()
+	void UpdateScoreDisplay(int32 NewScore);
+
+	// Hand pokes the panel -> ResetGame (debounced, players only).
+	UFUNCTION()
+	void OnResetOverlap(UPrimitiveComponent* OverlappedComp, AActor* Other, UPrimitiveComponent* OtherComp,
+		int32 BodyIndex, bool bFromSweep, const FHitResult& Sweep);
+
+	float LastResetTime = -100.f;
 };

@@ -1,5 +1,4 @@
 #include "GrabbableProp.h"
-#include "GraspInteractionComponent.h"
 #include "Components/StaticMeshComponent.h"
 
 AGrabbableProp::AGrabbableProp()
@@ -10,14 +9,21 @@ AGrabbableProp::AGrabbableProp()
 	SetRootComponent(Mesh);
 	Mesh->SetSimulatePhysics(true);
 	Mesh->SetCollisionProfileName(TEXT("PhysicsActor"));
-
-	Grasp = CreateDefaultSubobject<UGraspInteractionComponent>(TEXT("Grasp"));
+	// StaticMeshComponent defaults this off — without it, ScoreZones never see the prop.
+	Mesh->SetGenerateOverlapEvents(true);
+	// Don't ricochet off the player's hands/body on release (a common "weird throw" cause).
+	Mesh->SetCollisionResponseToChannel(ECC_Pawn, ECR_Ignore);
 }
 
 void AGrabbableProp::BeginPlay()
 {
 	Super::BeginPlay();
 	SpawnTransform = GetActorTransform();
+	// Register PropTag as an actor Tag so tag-based ScoreZones match this prop.
+	if (!PropTag.IsNone())
+	{
+		Tags.AddUnique(PropTag);
+	}
 }
 
 void AGrabbableProp::ResetToSpawn()

@@ -16,5 +16,5 @@ class PHYSICSCARNIVAL_API ARingTossGame : public ACarnivalGameBase
 
 protected:
 	// Ring toss keeps the default rule (award peg points). Hook left for special cases.
-	virtual void OnScored(AScoreZone* Zone, int32 Points, AActor* ScoringActor) override;
+	virtual void OnScored_Implementation(AScoreZone* Zone, int32 Points, AActor* ScoringActor) override;
 };

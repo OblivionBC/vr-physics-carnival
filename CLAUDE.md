@@ -13,11 +13,18 @@ physics props at carnival stalls using motion controllers. Module: `PhysicsCarni
 ## Architecture
 See `Docs/GDD.md`, Section 3, for the full class list and responsibilities.
 
-## Build order (all classes exist as of scaffolding)
-UGraspInteractionComponent -> AGrabbableProp -> UCarnivalScoreComponent -> AScoreZone
--> AProjectileRack -> ACarnivalGameBase -> ARingTossGame -> (stretch) BottleKnockdown,
-HoopToss, CarnivalGameManager.
+## Class list
+AGrabbableProp -> UCarnivalScoreComponent -> AScoreZone -> APopTarget (: AScoreZone)
+-> AProjectileRack -> ACarnivalGameBase (abstract) -> concrete stalls: ARingTossGame,
+ATargetGalleryGame, AWhackAMoleGame, ABottleKnockdownGame, AHoopTossGame.
+High scores persist via UCarnivalSaveGame.
+
+Grabbing is the VR template's `BP_GrabComponent` on `BP_Grabbable_Base` (reparented to
+AGrabbableProp) — there is no C++ grab component. Scoring is tag-based: props/projectiles
+carry an actor Tag that AScoreZone matches against RequiredPropTag.
+
+Per-stall rules override `ACarnivalGameBase::OnScored` (a BlueprintNativeEvent, so C++ or
+Blueprint). Reactive targets override `AScoreZone::Score` (see APopTarget).
 
 ## Source layout
-All classes live in `Source/PhysicsCarnival/`. The module depends on
-`HeadMountedDisplay` (for `UMotionControllerComponent`) — see `PhysicsCarnival.Build.cs`.
+All classes live in `Source/PhysicsCarnival/`.
